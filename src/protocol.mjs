@@ -65,7 +65,7 @@ export function checkEvent(input, game) {
   record(input)
   const { v, event, player } = input
   valid(v === 1 && input.game === game, 'Protocol version or game mismatch')
-  valid(['playerConnect', 'playerDisconnect', 'playerDeath', 'playerUpdate'].includes(event), 'Unknown event')
+  valid(['playerConnect', 'playerDisconnect', 'playerDeath', 'playerUpdate', 'playerCommand'].includes(event), 'Unknown event')
   record(player)
   playerId(player.id)
   if (event === 'playerConnect' || player.name !== undefined) text(player.name, 64)

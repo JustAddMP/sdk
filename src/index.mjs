@@ -1,6 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { checkEvent, gameId, messageText, healthValue, checkAction, integer, metadata, point } from './protocol.mjs'
 
+// Keep SQLite optional for ordinary plugins and client-only applications.
+export async function createPlatform(options) {
+  const { platform } = await import('./platform.mjs')
+  return platform(createHost, options)
+}
+
 export function definePlugin(plugin) {
   if (typeof plugin !== 'function') throw new TypeError('Expected a plugin function')
   return plugin
@@ -10,7 +16,7 @@ export function definePlugin(plugin) {
 export async function createHost(plugin, game) {
   const id = gameId(game)
   const players = new Map()
-  const handlers = new Map(['playerConnect', 'playerDisconnect', 'playerDeath', 'playerUpdate']
+  const handlers = new Map(['playerConnect', 'playerDisconnect', 'playerDeath', 'playerUpdate', 'playerCommand']
     .map(name => [name, []]))
   const current = new AsyncLocalStorage()
   let ready = false
@@ -69,7 +75,8 @@ export async function createHost(plugin, game) {
     const previous = players.get(player.id)
     if (event === 'playerConnect' && previous) throw new Error('Duplicate player connection')
     if (event !== 'playerConnect' && !previous) throw new Error('Unknown player')
-    const state = {
+    const text = event === 'playerCommand' ? messageText(input.text) : undefined
+    const state = event === 'playerCommand' ? previous : {
       session: previous?.session ?? Symbol(),
       id: player.id,
       name: player.name ?? previous.name,
@@ -90,7 +97,7 @@ export async function createHost(plugin, game) {
     try {
       return await current.run(batch, async () => {
         const view = playerView(state)
-        for (const handler of handlers.get(event)) await handler(view)
+        for (const handler of handlers.get(event)) await handler(view, text)
         return batch.commands
       })
     } finally {
