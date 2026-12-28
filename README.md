@@ -49,6 +49,10 @@ To connect the [standalone server](https://github.com/JustAddMP/server), replace
 
 ## Loopback game adapter
 
+For the [native Mafia DE Free Ride server](https://github.com/JustAddMP/MafiaDE/tree/main/standalone),
+use the server CLI's `--native` option with your plugin. The native server accepts
+UDP game clients and targets commands to a specific connection.
+
 Use the separate TCP client to connect a local game adapter to a running standalone server. The player ID comes from the server. The client can submit movement, claim or release a seat and request a snapshot. It has no scripting privileges.
 
 ```js
