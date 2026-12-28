@@ -173,7 +173,7 @@ npm test
 npm pack --dry-run
 ```
 
-The tests use simulated events and a local test process. They need no game binaries or accounts. The framework lives in [Core](https://github.com/JustAddMP/core/tree/feat/multiplayer-first) and the game adapter lives in [MafiaDE](https://github.com/JustAddMP/MafiaDE/tree/feat/multiplayer-first).
+The tests use simulated events and a local test process. They need no game binaries or accounts. The framework lives in [Core](https://github.com/JustAddMP/core) and the game adapter lives in [MafiaDE](https://github.com/JustAddMP/MafiaDE).
 
 For the optional end-to-end checks, clone the standalone server into `../server`, build its native worker, then run `npm run integration`. These checks launch the worker on temporary loopback ports and exercise the welcome plugin, movement correction, seat ownership, disconnection and control channel separation.
 
