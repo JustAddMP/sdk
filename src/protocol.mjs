@@ -29,6 +29,29 @@ export function playerId(value) {
   valid(Number.isInteger(value) && value >= 0 && value <= 0xffffffff, 'Invalid player ID')
 }
 
+export function integer(n, low, high = Number.MAX_SAFE_INTEGER) {
+  if (!Number.isSafeInteger(n) || n < low || n > high) throw new RangeError('Invalid integer')
+  return n
+}
+
+export function point(values) {
+  if (!Array.isArray(values) || values.length !== 3 || ![...values].every(Number.isFinite)) {
+    throw new TypeError('Expected a finite [x, y, z] position')
+  }
+  return Object.freeze([...values])
+}
+
+const baseFields = new Set(['id', 'health', 'name', 'entity', 'seat', 'position', 'seq'])
+export function metadata(player, prior = {}) {
+  const fields = Object.entries(player).filter(([key]) => !baseFields.has(key))
+  for (const [key, value] of fields) {
+    valid(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key), 'Invalid metadata key')
+    valid(value === null || typeof value === 'boolean' || Number.isFinite(value) ||
+      (typeof value === 'string' && value.isWellFormed() && Buffer.byteLength(value) <= 4096), 'Invalid metadata')
+  }
+  return Object.freeze({ ...prior, ...Object.fromEntries(fields) })
+}
+
 export function checkAction(action, args) {
   valid(typeof action === 'string' && /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(action), 'Invalid action')
   valid(Array.isArray(args) && args.length <= 16, 'Invalid argument list')
@@ -62,7 +85,12 @@ export function request(input, game) {
   switch (command) {
     case 'connect': return { ...base, name: text(input.name, 64) }
     case 'disconnect':
+    case 'release':
     case 'respawn': return base
+    case 'move':
+      return { ...base, seq: integer(input.seq, 1, 0xffffffff), position: point(input.position) }
+    case 'claim':
+      return { ...base, entity: integer(input.entity, 1), seat: integer(input.seat, 0, 7) }
     case 'damage':
       valid(Number.isInteger(input.amount) && input.amount > 0 && input.amount <= 0xffffffff, 'Invalid damage')
       return { ...base, amount: input.amount }

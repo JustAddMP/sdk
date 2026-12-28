@@ -21,6 +21,7 @@
   "files": ["src", "bin", "examples", "PROTOCOL.md"],
   "scripts": {
     "test": "node --test",
+    "integration": "node --test integration/server.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

@@ -84,3 +84,19 @@ test('limit each event to 64 commands', async () => {
   }, 'test')
   await assert.rejects(host.dispatch(record()), /limit/)
 })
+
+test('partial updates preserve immutable game metadata and seating', async () => {
+  const host = await createHost(() => {}, 'test')
+  await host.dispatch(record('playerConnect', {
+    ...player, position: [1, 2, 3], entity: 42, seat: 1, outfit: 'suit'
+  }))
+  await host.dispatch(record('playerUpdate', { id: 0, health: 65 }))
+  const current = host.server.player(0)
+  assert.deepEqual(current.position, [1, 2, 3])
+  assert.equal(current.entity, 42)
+  assert.equal(current.seat, 1)
+  assert.deepEqual(current.metadata, { outfit: 'suit' })
+  assert.throws(() => { current.metadata.outfit = 'changed' })
+  assert.throws(() => { current.position[0] = 10 })
+  await assert.rejects(host.dispatch(record('playerUpdate', { id: 0, position: [1, NaN, 3] })))
+})

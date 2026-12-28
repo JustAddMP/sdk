@@ -23,6 +23,9 @@ The wrapper's stdin accepts the following command shapes. Plugins can issue the 
 
 ```jsonl
 {"v":1,"command":"connect","id":1,"name":"Adam"}
+{"v":1,"command":"move","id":1,"seq":1,"position":[0.1,0,0]}
+{"v":1,"command":"claim","id":1,"entity":42,"seat":0}
+{"v":1,"command":"release","id":1}
 {"v":1,"command":"damage","id":1,"amount":25}
 {"v":1,"command":"snapshot"}
 {"v":1,"command":"disconnect","id":1}

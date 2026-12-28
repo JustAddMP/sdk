@@ -1,8 +1,9 @@
-import type { PlayerState } from './index.mjs'
+import type { Metadata, PlayerState } from './index.mjs'
 
 export type Position = readonly [number, number, number]
 
 export interface RemotePlayer extends PlayerState {
+  readonly metadata: Metadata
   readonly seq: number
   readonly position: Position
   readonly entity: number

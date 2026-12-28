@@ -1,19 +1,7 @@
 import { createConnection } from 'node:net'
 import { EventEmitter } from 'node:events'
 import { records } from './io.mjs'
-import { gameId, healthValue, messageText, playerId, playerName } from './protocol.mjs'
-
-function integer(n, low, high = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(n) || n < low || n > high) throw new RangeError('Invalid integer')
-  return n
-}
-
-function point(values) {
-  if (!Array.isArray(values) || values.length !== 3 || !values.every(Number.isFinite)) {
-    throw new TypeError('Expected a finite [x, y, z] position')
-  }
-  return Object.freeze([...values])
-}
+import { gameId, healthValue, integer, messageText, metadata, playerId, playerName, point } from './protocol.mjs'
 
 function world(record, game) {
   if (record.game !== game || !Array.isArray(record.players)) throw new Error('Invalid world snapshot')
@@ -25,7 +13,7 @@ function world(record, game) {
     return Object.freeze({
       id: player.id, name: playerName(player.name), health: healthValue(player.health),
       seq: integer(player.seq, 0, 0xffffffff), position: point(player.position),
-      entity: integer(player.entity, 0), seat: integer(player.seat, 0, 7)
+      entity: integer(player.entity, 0), seat: integer(player.seat, 0, 7), metadata: metadata(player)
     })
   })
   return Object.freeze({ game, revision: integer(record.revision, 0), players: Object.freeze(players) })

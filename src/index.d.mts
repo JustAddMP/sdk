@@ -1,4 +1,5 @@
 export type Argument = number | boolean | string
+export type Metadata = Readonly<Record<string, Argument | null | undefined>>
 export type Actions = Record<string, readonly Argument[]>
 export type EventName = 'playerConnect' | 'playerDisconnect' | 'playerUpdate' | 'playerDeath'
 
@@ -9,6 +10,11 @@ export interface PlayerState {
 }
 
 export interface Player<A extends Actions = Actions> extends PlayerState {
+  readonly metadata: Metadata
+  readonly position: readonly [number, number, number] | undefined
+  readonly seq: number
+  readonly entity: number
+  readonly seat: number
   sendMessage(message: string): void
   setHealth(health: number): void
   respawn(): void
@@ -23,9 +29,16 @@ export interface Server<A extends Actions = Actions> {
 }
 
 export type Plugin<A extends Actions = Actions> = (server: Server<A>) => void | Promise<void>
+type PlayerFields = {
+  position?: readonly [number, number, number]
+  seq?: number
+  seat?: number
+  entity?: number
+  [key: string]: unknown
+}
 export type ServerEvent = { v: 1, game: string } & (
-  { event: 'playerConnect', player: PlayerState } |
-  { event: Exclude<EventName, 'playerConnect'>, player: { id: number } & Partial<PlayerState> }
+  { event: 'playerConnect', player: PlayerState & PlayerFields } |
+  { event: Exclude<EventName, 'playerConnect'>, player: { id: number } & Partial<PlayerState> & PlayerFields }
 )
 export type Command = { v: 1, id: number } & (
   { command: 'setHealth', health: number } |

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { checkEvent, gameId, messageText, healthValue, checkAction } from './protocol.mjs'
+import { checkEvent, gameId, messageText, healthValue, checkAction, integer, metadata, point } from './protocol.mjs'
 
 export function definePlugin(plugin) {
   if (typeof plugin !== 'function') throw new TypeError('Expected a plugin function')
@@ -30,6 +30,11 @@ export async function createHost(plugin, game) {
       id: state.id,
       name: state.name,
       health: state.health,
+      position: state.position,
+      seq: state.seq,
+      entity: state.entity,
+      seat: state.seat,
+      metadata: state.metadata,
       sendMessage: message => send('sendMessage', { message: messageText(message) }),
       setHealth: health => send('setHealth', { health: healthValue(health) }),
       respawn: () => send('respawn'),
@@ -68,7 +73,12 @@ export async function createHost(plugin, game) {
       session: previous?.session ?? Symbol(),
       id: player.id,
       name: player.name ?? previous.name,
-      health: event === 'playerDeath' ? 0 : player.health ?? previous.health
+      health: event === 'playerDeath' ? 0 : player.health ?? previous.health,
+      position: player.position === undefined ? previous?.position : point(player.position),
+      seq: integer(player.seq ?? previous?.seq ?? 0, 0, 0xffffffff),
+      entity: integer(player.entity ?? previous?.entity ?? 0, 0),
+      seat: integer(player.seat ?? previous?.seat ?? 0, 0, 7),
+      metadata: metadata(player, previous?.metadata)
     }
     if (event === 'playerDisconnect') players.delete(state.id)
     else players.set(state.id, state)

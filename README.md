@@ -79,6 +79,9 @@ Export a setup function as the default export of an ES module. Each host instanc
 | `server.players` | Read-only array of current players |
 | `server.player(id)` | Current player snapshot, or `undefined` |
 | `player.id`, `player.name`, `player.health` | Connection ID, display name and last reported health |
+| `player.position`, `player.seq` | Latest reported coordinates when available and movement sequence |
+| `player.entity`, `player.seat` | Claimed entity and seat index, or entity 0 for no seat |
+| `player.metadata` | Read-only game-specific scalar fields, such as `outfit` |
 | `player.sendMessage(text)` | Request delivery of a message |
 | `player.setHealth(value)` | Request integer health from 0 to 100 |
 | `player.respawn()` | Request a respawn |
@@ -114,5 +117,7 @@ npm pack --dry-run
 ```
 
 The tests use simulated events and a local test process. They need no game binaries or accounts. The framework lives in [Core](https://github.com/JustAddMP/core/tree/feat/multiplayer-first) and the game adapter lives in [MafiaDE](https://github.com/JustAddMP/MafiaDE/tree/feat/multiplayer-first).
+
+For the optional end-to-end checks, clone the standalone server into `../server`, build its native worker, then run `npm run integration`. These checks launch the worker on temporary loopback ports and exercise the welcome plugin, movement correction, seat ownership, disconnection and control channel separation.
 
 Only run trusted scripts. A plugin has the same filesystem and network access as its Node process. Keep the control pipe private. Exposing it to untrusted clients would let them submit server commands directly.
