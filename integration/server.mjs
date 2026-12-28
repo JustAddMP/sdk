@@ -35,8 +35,8 @@ function observe(client, match) {
   return wait(client, 'snapshot', match)
 }
 
-async function start(t) {
-  const proc = spawn(process.execPath, [entry, '--port', '0', '--game', game], {
+async function start(t, extra = []) {
+  const proc = spawn(process.execPath, [entry, '--port', '0', '--game', game, ...extra], {
     cwd: root, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true
   })
   const shutdown = once(proc, 'close')
@@ -114,6 +114,31 @@ test('two adapters reconcile, reject competing seats and release claims on disco
     await observe(b, () => b.local.entity === 42 && b.local.seat === 0)
   } finally {
     await Promise.all([a.disconnect(), b.disconnect()])
+  }
+})
+
+test('welcome messages stay private on the wire', { timeout: 15000 }, async t => {
+  const port = await start(t, ['--plugin', 'examples/welcome.mjs', '--sdk', 'src/index.mjs'])
+  const raw = createConnection({ host: '127.0.0.1', port })
+  t.after(() => raw.destroy())
+  raw.setTimeout(5000, () => raw.destroy())
+  const lines = createInterface({ input: raw })[Symbol.asyncIterator]()
+  const read = async () => JSON.parse((await lines.next()).value)
+  raw.write(sendLine({ command: 'connect', game, name: 'A' }))
+  const hello = await read()
+  assert.equal(hello.accepted, true)
+  const welcome = await read()
+  assert.equal(welcome.id, hello.id)
+  assert.equal(welcome.message, 'Welcome to JustAddMP!')
+  assert.equal((await read()).players.length, 1)
+  const b = await connect({ game, name: 'B', port })
+  try {
+    await observe(b, state => state.players.length === 2)
+    // Both plugin commands finish before publication. A must receive only
+    // the roster, never B's greeting, even before SDK filtering.
+    assert.equal((await read()).players.length, 2)
+  } finally {
+    await b.disconnect()
   }
 })
 
