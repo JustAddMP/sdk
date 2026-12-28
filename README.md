@@ -1,0 +1,97 @@
+# JustAddMP SDK
+
+Write a JavaScript or TypeScript gamemode once and use it with compatible JustAddMP server modules. This experimental SDK has no runtime dependencies. Use Node.js 22 or later.
+
+```js
+// welcome.mjs
+export default function welcome(server) {
+  server.on('playerConnect', player => {
+    player.sendMessage('Welcome to JustAddMP!')
+    player.setHealth(100)
+  })
+
+  server.on('playerDeath', player => {
+    player.respawn()
+  })
+}
+```
+
+The authority owns player health and accepts or rejects commands. A plugin sees a read-only snapshot of each player. Commands take effect when the server processes them. A game adapter must implement the corresponding engine actions.
+
+## Try it without a game
+
+From the root of this checkout in PowerShell, send one connection event to the standalone plugin host.
+
+```powershell
+'{"v":1,"event":"playerConnect","game":"test","player":{"id":1,"name":"Adam","health":75}}' |
+  node bin/host.mjs examples/welcome.mjs
+```
+
+The result contains two commands and a completion marker.
+
+```jsonl
+{"v":1,"command":"sendMessage","id":1,"message":"Welcome to JustAddMP!"}
+{"v":1,"command":"setHealth","id":1,"health":100}
+{"v":1,"done":true}
+```
+
+To check a complete round trip, run the sample against the included test server. The final snapshot should show Adam at full health after the death handler runs.
+
+```powershell
+@(
+  '{"v":1,"command":"connect","id":1,"name":"Adam"}'
+  '{"v":1,"command":"damage","id":1,"amount":100}'
+  '{"v":1,"command":"snapshot"}'
+) | node bin/server.mjs fixtures/server.mjs examples/welcome.mjs --game test
+```
+
+To connect the [standalone server](https://github.com/JustAddMP/server), replace `fixtures/server.mjs` with the path to its built executable and choose a supported game ID. The wrapper launches that executable with `--stdio --game <id>`. It processes plugin replies to completion before reading another caller request.
+
+## Plugin API
+
+Export a setup function as the default export of an ES module. Each host instance has its own player roster. Use a separate process per server session for isolation of plugin module globals.
+
+| API | Meaning |
+| --- | --- |
+| `server.game` | Game ID supplied by the server |
+| `server.on(event, handler)` | Register during setup for `playerConnect`, `playerUpdate`, `playerDeath` or `playerDisconnect` |
+| `server.players` | Read-only array of current players |
+| `server.player(id)` | Current player snapshot, or `undefined` |
+| `player.id`, `player.name`, `player.health` | Connection ID, display name and last reported health |
+| `player.sendMessage(text)` | Request delivery of a message |
+| `player.setHealth(value)` | Request integer health from 0 to 100 |
+| `player.respawn()` | Request a respawn |
+| `player.extension(action, ...args)` | Submit a command supported by the current game adapter |
+
+Handlers can return a promise and run in registration order. Await all asynchronous work inside the handler. A disconnected player is removed from the roster before `playerDisconnect` runs. Its final snapshot is still provided to the listener. Commands to that player or to a reused connection ID through an old snapshot will fail.
+
+Use `createHost(plugin, gameId)` from `@justaddmp/sdk` to embed the plugin runtime in a Node process. Await `host.dispatch(event)` for each server event in order. The resulting array contains the commands to submit to the authority. See the [wire contract](PROTOCOL.md) for framing, constraints and failure behaviour.
+
+## TypeScript
+
+Install from a local checkout with `npm install ../sdk` in the gamemode project. The package includes declarations. The [outfit example](examples/outfit.mts) shows a game-specific extension contract. The example action needs an adapter that supports it.
+
+```ts
+import { definePlugin } from '@justaddmp/sdk'
+
+export default definePlugin<{ setOutfit: [name: string] }>(server => {
+  server.on('playerConnect', player => {
+    if (server.game === 'mafia-de') player.extension('setOutfit', 'tommy_suit')
+  })
+})
+```
+
+Compile an `.mts` plugin with TypeScript in NodeNext mode and pass its generated `.mjs` to the host. From this checkout, after installing the development tools, use `npx tsc --module NodeNext --target ES2022 --outDir dist examples/outfit.mts`.
+
+## Development
+
+```sh
+npm ci --ignore-scripts
+npm run typecheck
+npm test
+npm pack --dry-run
+```
+
+The tests use simulated events and a local test process. They need no game binaries or accounts. The framework lives in [Core](https://github.com/JustAddMP/core/tree/feat/multiplayer-first) and the game adapter lives in [MafiaDE](https://github.com/JustAddMP/MafiaDE/tree/feat/multiplayer-first).
+
+Only run trusted scripts. A plugin has the same filesystem and network access as its Node process. Keep the control pipe private. Exposing it to untrusted clients would let them submit server commands directly.
