@@ -116,3 +116,23 @@ test('drop invalid cross-game snapshot and close', { timeout: 5000 }, async t =>
   await c.disconnect()
   assert.equal(c.state, undefined)
 })
+
+test('account token travels only on connect and commands are scoped to the socket', async t => {
+  const token = 'a0'.repeat(32)
+  const options = await listen(t, (data, send) => {
+    if (data.command === 'connect') {
+      assert.equal(data.token, token)
+      send({ accepted: true, id: 4 })
+    } else {
+      assert.deepEqual(data, { v: 1, command: 'command', text: '/balance' })
+      send({ message: '10', id: 4 })
+    }
+  })
+  await assert.rejects(connect({ ...options, token: 'bad' }), /hexadecimal/)
+  const client = await connect({ ...options, token })
+  const answer = next(client, 'message')
+  assert.throws(() => client.command('hi\nstop'))
+  client.command('/balance')
+  assert.equal(await answer, '10')
+  await client.disconnect()
+})

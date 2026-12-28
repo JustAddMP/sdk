@@ -21,7 +21,10 @@ function world(record, game) {
 
 // The experimental adapter listens on loopback. A game module controls rendering
 // and interpolation. This transport predicts only absolute local movement.
-export async function connect({ port, game, name, timeoutMs = 5000 }) {
+export async function connect({ port, game, name, token, timeoutMs = 5000 }) {
+  if (token !== undefined && (typeof token !== 'string' || !/^[a-fA-F0-9]{64}$/.test(token))) {
+    throw new TypeError('Expected a 64-digit hexadecimal token')
+  }
   integer(port, 1, 65535)
   integer(timeoutMs, 1, 120000)
   gameId(game)
@@ -69,6 +72,7 @@ export async function connect({ port, game, name, timeoutMs = 5000 }) {
     },
     release() { send('release') },
     snapshot() { send('snapshot') },
+    command(text) { send('command', { text: messageText(text) }) },
     disconnect() {
       if (!closing && !socket.destroyed) {
         closing = true
@@ -85,7 +89,7 @@ export async function connect({ port, game, name, timeoutMs = 5000 }) {
     const timer = setTimeout(() => socket.destroy(new Error('Server handshake timed out')), timeoutMs)
     async function read() {
       try {
-        send('connect', { game, name })
+        send('connect', { game, name, token })
         for await (const record of records(socket, 4 * 1024 * 1024)) {
           if (closing) break
           if (id === undefined) {

@@ -37,6 +37,7 @@ export interface Client {
   claim(entity: number, seat: number): void
   release(): void
   snapshot(): void
+  command(text: string): void
   disconnect(): Promise<void>
 }
 
@@ -44,5 +45,6 @@ export function connect(options: {
   port: number
   game: string
   name: string
+  token?: string
   timeoutMs?: number
 }): Promise<Client>
