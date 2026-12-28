@@ -1,0 +1,26 @@
+{
+  "name": "@justaddmp/sdk",
+  "version": "0.1.0",
+  "description": "Server scripting for JustAddMP game modules",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "bin": {
+    "justaddmp-host": "./bin/host.mjs",
+    "justaddmp-server": "./bin/server.mjs"
+  },
+  "files": ["src", "bin", "examples", "PROTOCOL.md"],
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "repository": "github:JustAddMP/sdk"
+}
