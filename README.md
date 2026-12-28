@@ -105,7 +105,7 @@ export default definePlugin<{ setOutfit: [name: string] }>(server => {
 })
 ```
 
-Compile an `.mts` plugin with TypeScript in NodeNext mode and pass its generated `.mjs` to the host. From this checkout, after installing the development tools, use `npx tsc --module NodeNext --target ES2022 --outDir dist examples/outfit.mts`.
+Compile an `.mts` plugin with TypeScript in NodeNext mode and pass its generated `.mjs` to the host. From this checkout, after installing the development tools, run `npm run build:example` to generate `dist/outfit.mjs`.
 
 ## Development
 

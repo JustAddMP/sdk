@@ -21,6 +21,7 @@
   "files": ["src", "bin", "examples", "PROTOCOL.md"],
   "scripts": {
     "test": "node --test",
+    "build:example": "tsc --module NodeNext --target ES2022 --rootDir examples --outDir dist examples/outfit.mts",
     "integration": "node --test integration/server.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
