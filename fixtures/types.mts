@@ -1,5 +1,6 @@
 import { createHost, definePlugin } from '@justaddmp/sdk'
 import { connect } from '@justaddmp/sdk/client'
+import { createPlatform, type Resource } from '@justaddmp/sdk'
 
 const plugin = definePlugin<{ outfit: [string] }>(server => {
   server.on('playerUpdate', player => {
@@ -27,3 +28,19 @@ adapter.move([1, 2, 3])
 adapter.move([1, 2])
 // @ts-expect-error The client cannot assign its own health
 adapter.setHealth(100)
+adapter.command('/help')
+const example: Resource = server => {
+  server.allow('medic', 'medical.treat')
+  server.command('treat', (player, args) => {
+    const profile = server.profile(player.id)
+    profile.set('last', args[0])
+    if (profile.take('bandage')) player.setHealth(100)
+    server.world.set('treated', true)
+    // @ts-expect-error Balance mutations require a validated debit or credit
+    profile.balance = -1
+  }, 'medical.treat')
+}
+const platform = await createPlatform({ game: 'demo', resources: ['roleplay.mjs'] })
+await platform.reload()
+await platform.command(1, '/balance')
+await platform.close()

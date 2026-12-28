@@ -89,3 +89,19 @@ test('reload between events, retain working generation on failure and roll back 
   await host.close()
   await assert.rejects(host.command(0, '/help'), /closed/)
 })
+
+test('watch replaces edited resource entry points on a running host', { timeout: 10000 }, async t => {
+  const file = join(folder(t), 'watched.mjs')
+  const update = value => writeFileSync(file, "export default s => s.command('read', p => p.sendMessage('" + value + "'))")
+  update('original')
+  const host = await start(t, { resources: [file], watch: true })
+  await connect(host, 5)
+  assert.equal((await host.command(5, '/read'))[0].message, 'original')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  update('updated resource')
+  for (let attempt = 0; attempt < 50; ++attempt) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    if ((await host.command(5, '/read'))[0].message === 'updated resource') return
+  }
+  assert.fail('File watch failed to reload resource')
+})

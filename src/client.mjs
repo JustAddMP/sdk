@@ -89,7 +89,7 @@ export async function connect({ port, game, name, token, timeoutMs = 5000 }) {
     const timer = setTimeout(() => socket.destroy(new Error('Server handshake timed out')), timeoutMs)
     async function read() {
       try {
-        send('connect', { game, name, token })
+        send('connect', { game, name, token: token?.toLowerCase() })
         for await (const record of records(socket, 4 * 1024 * 1024)) {
           if (closing) break
           if (id === undefined) {

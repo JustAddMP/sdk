@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { watchFile, unwatchFile } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { openProfiles, key } from './profiles.mjs'
+import { openProfiles, key, accountKey } from './profiles.mjs'
 import { gameId, messageText } from './protocol.mjs'
 
 let revision = 0
@@ -13,7 +13,7 @@ export async function platform(createHost, {
 }) {
   gameId(game)
   const files = resources.map(file => resolve(file))
-  const administrators = new Set(admins.map(key))
+  const administrators = new Set(admins.map(accountKey))
   const accounts = new Map()
   const context = new AsyncLocalStorage()
   const store = openProfiles(database, game)
@@ -154,7 +154,7 @@ export async function platform(createHost, {
   }
   function dispatch(input, account) {
     return enqueue(async () => {
-      if (account !== undefined) key(account)
+      if (account !== undefined) accountKey(account)
       const ctx = { active: true, account }
       try {
         const commands = await context.run(ctx, () => host.dispatch(input))

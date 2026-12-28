@@ -2,11 +2,15 @@ import { DatabaseSync } from 'node:sqlite'
 import { integer } from './protocol.mjs'
 
 const MAX = 2_147_483_647
-export function key(value) {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value)) {
+export function accountKey(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}$/.test(value)) {
     throw new TypeError('Invalid identifier')
   }
   return value
+}
+export function key(value) {
+  if (value === '__proto__') throw new TypeError('Invalid key')
+  return accountKey(value)
 }
 
 export function openProfiles(path, game) {
@@ -47,7 +51,7 @@ export function openProfiles(path, game) {
     }
     function join(player, account) {
       const persisted = account !== undefined
-      const token = persisted ? key(account) : String(player.id)
+      const token = persisted ? accountKey(account) : String(player.id)
       const table = tables[persisted ? 0 : 1]
       const prior = table.load.get(game, token)
       table.save.run(game, token, player.name, prior?.state ?? '{"balance":0,"items":{},"data":{},"role":"player"}')
