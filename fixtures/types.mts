@@ -44,3 +44,20 @@ const platform = await createPlatform({ game: 'demo', resources: ['roleplay.mjs'
 await platform.reload()
 await platform.command(1, '/balance')
 await platform.close()
+
+import { createPluginHost, defineResource, type FilePlugin } from '@justaddmp/sdk'
+const gates = defineResource<{ setOutfit: [string] }>(server => {
+  server.onDispose(async () => {})
+  server.command('outfit', p => {
+    p.extension('setOutfit', 'tommy_suit')
+    // @ts-expect-error This action needs an outfit alias
+    p.extension('setOutfit')
+  }, 'wardrobe.change')
+})
+const filePlugin: FilePlugin = server => {
+  server.onDispose(() => {})
+  server.on('playerCommand', (p, text) => p.sendMessage(text))
+}
+const watched = await createPluginHost({ game: 'mafia-de', plugin: './example.mjs', watch: true })
+await watched.reload()
+await watched.close()

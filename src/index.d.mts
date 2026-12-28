@@ -72,7 +72,22 @@ export interface Profile extends Storage {
   take(item: string, count?: number): boolean
 }
 
-export interface ResourceServer<A extends Actions = Actions> extends Omit<Server<A>, 'on'> {
+export interface ScriptLifecycle {
+  onDispose(cleanup: () => void | Promise<void>): void
+}
+
+export type FilePlugin<A extends Actions = Actions> = (server: Server<A> & ScriptLifecycle) => void | Promise<void>
+export interface PluginHost<A extends Actions = Actions> extends Host<A> {
+  reload(): Promise<void>
+  close(): Promise<void>
+}
+export function createPluginHost<A extends Actions = Actions>(options: {
+  game: string
+  plugin: string
+  watch?: boolean
+}): Promise<PluginHost<A>>
+
+export interface ResourceServer<A extends Actions = Actions> extends ScriptLifecycle, Omit<Server<A>, 'on'> {
   readonly world: Storage
   profile(id: number): Profile
   allow(role: string, permission: string): void
@@ -82,6 +97,7 @@ export interface ResourceServer<A extends Actions = Actions> extends Omit<Server
 }
 
 export type Resource<A extends Actions = Actions> = (server: ResourceServer<A>) => void | Promise<void>
+export function defineResource<A extends Actions = Actions>(setup: Resource<A>): Resource<A>
 export interface Platform extends Host {
   dispatch(event: ServerEvent, trustedAccount?: string): Promise<Command[]>
   command(id: number, text: string): Promise<Command[]>

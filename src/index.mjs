@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+import { runtime, setupEntries } from './runtime.mjs'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { checkEvent, gameId, messageText, healthValue, checkAction, integer, metadata, point } from './protocol.mjs'
 
@@ -107,4 +109,38 @@ export async function createHost(plugin, game) {
   }
 
   return Object.freeze({ server, dispatch })
+}
+
+
+// File-backed plugins keep the same roster and connection identities across
+// reloads. Unlike a resource platform this path does not open a database.
+export async function createPluginHost({ game, plugin, watch = false }) {
+  const files = [resolve(plugin)]
+  const events = ['playerConnect', 'playerDisconnect', 'playerDeath', 'playerUpdate', 'playerCommand']
+  let scripts
+  const host = await createHost(server => {
+    for (const name of events) server.on(name, async (...args) => {
+      for (const fn of scripts.active.handlers.get(name)) await fn(...args)
+    })
+  }, game)
+  async function load() {
+    const handlers = new Map(events.map(name => [name, []]))
+    let loading = true
+    const api = Object.freeze({
+      game, get players() { return host.server.players }, player: host.server.player,
+      on(name, fn) {
+        if (!loading || !handlers.has(name) || typeof fn !== 'function') throw new Error('Invalid event registration')
+        handlers.get(name).push(fn)
+      }
+    })
+    try { return { handlers, dispose: await setupEntries(files, api) } }
+    finally { loading = false }
+  }
+  scripts = await runtime({ files, watch, load, dispatch: host.dispatch })
+  return Object.freeze({ server: host.server, dispatch: scripts.dispatch, reload: scripts.reload, close: scripts.close })
+}
+
+export function defineResource(setup) {
+  if (typeof setup !== 'function') throw new TypeError('Expected a resource function')
+  return setup
 }

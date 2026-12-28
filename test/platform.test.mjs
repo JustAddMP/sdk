@@ -105,3 +105,66 @@ test('watch replaces edited resource entry points on a running host', { timeout:
   }
   assert.fail('File watch failed to reload resource')
 })
+
+test('file plugin reload preserves roster, waits for handlers and unwinds failed setups', async t => {
+  const { createPluginHost } = await import('@justaddmp/sdk')
+  const { readFileSync } = await import('node:fs')
+  const dir = folder(t)
+  const plugin = join(dir, 'plugin.mjs')
+  const log = join(dir, 'disposals')
+  function update(version, fail = false) {
+    writeFileSync(plugin, `
+      import { appendFileSync } from 'node:fs'
+      export default server => {
+        for (const n of [1, 2]) server.onDispose(async () => {
+          await Promise.resolve()
+          appendFileSync(${JSON.stringify(log)}, '${version}' + n)
+        })
+        server.on('playerConnect', player => player.sendMessage('joined'))
+        server.on('playerCommand', async (player, text) => {
+          await new Promise(resolve => setTimeout(resolve, 10))
+          player.sendMessage('${version} ' + text + ' ' + server.players.length)
+        })
+        if (${fail}) throw new Error('bad setup')
+      }`)
+  }
+  update('a')
+  const host = await createPluginHost({ game, plugin })
+  t.after(() => host.close())
+  await connect(host, 2)
+  const command = () => host.dispatch({ v: 1, game, event: 'playerCommand', player: { id: 2 }, text: '/test' })
+  update('b')
+  const [before, , after] = await Promise.all([command(), host.reload(), command()])
+  assert.equal(before[0].message, 'a /test 1')
+  assert.equal(after[0].message, 'b /test 1')
+  update('c', true)
+  await assert.rejects(host.reload(), /bad setup/)
+  assert.equal((await command())[0].message, 'b /test 1')
+  await Promise.all([host.close(), host.close()])
+  await assert.rejects(command(), /closed/)
+  assert.equal(readFileSync(log, 'utf8'), 'a2a1c2c1b2b1')
+})
+
+test('partial multi-resource reload disposes staged registrations only', async t => {
+  const dir = folder(t)
+  const a = join(dir, 'a.mjs')
+  const b = join(dir, 'b.mjs')
+  const log = join(dir, 'log')
+  const update = value => writeFileSync(a, `
+    import { appendFileSync } from 'node:fs'
+    export default s => {
+      s.onDispose(() => appendFileSync(${JSON.stringify(log)}, '${value}'))
+      s.command('version', p => p.sendMessage('${value}'))
+    }`)
+  update('good')
+  writeFileSync(b, 'export default () => {}')
+  const host = await start(t, { resources: [a, b] })
+  await connect(host, 1)
+  update('staged')
+  writeFileSync(b, "export default s => s.command('version', () => {})")
+  await assert.rejects(host.reload(), /duplicate/)
+  assert.equal((await host.command(1, '/version'))[0].message, 'good')
+  await host.close()
+  const { readFileSync } = await import('node:fs')
+  assert.equal(readFileSync(log, 'utf8'), 'stagedgood')
+})

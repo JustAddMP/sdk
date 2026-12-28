@@ -1,11 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { watchFile, unwatchFile } from 'node:fs'
+import { runtime, setupEntries } from './runtime.mjs'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { openProfiles, key, accountKey } from './profiles.mjs'
 import { gameId, messageText } from './protocol.mjs'
 
-let revision = 0
 const events = ['playerConnect', 'playerUpdate', 'playerDeath', 'playerDisconnect']
 
 export async function platform(createHost, {
@@ -17,13 +15,7 @@ export async function platform(createHost, {
   const accounts = new Map()
   const context = new AsyncLocalStorage()
   const store = openProfiles(database, game)
-  let active, closed = false, pending = Promise.resolve()
-  function enqueue(operation) {
-    if (closed) return Promise.reject(new Error('Platform closed'))
-    const task = pending.then(operation)
-    pending = task.catch(() => {})
-    return task
-  }
+  let scripts
   function scope() {
     const ctx = context.getStore()
     if (!ctx?.active) throw new Error('Requires an active event')
@@ -113,15 +105,11 @@ export async function platform(createHost, {
       profile(target.id).give(item, Number(count))
       p.sendMessage('Item granted')
     }, 'admin')
-    try {
-      for (const file of files) {
-        const url = pathToFileURL(file)
-        url.searchParams.set('generation', String(++revision))
-        const module = await import(url.href)
-        await module.default(api)
-      }
-    } finally { loading = false }
+    let dispose
+    try { dispose = await setupEntries(files, api) }
+    finally { loading = false }
     return {
+      dispose,
       handlers,
       async execute(player, text) {
         const [name, ...args] = messageText(text).trim().split(/\s+/u)
@@ -139,52 +127,39 @@ export async function platform(createHost, {
       store.join(player, ctx.account)
       accounts.set(player.id, ctx.account)
     }
-    if (event === 'playerCommand') await active.execute(player, text)
-    else for (const handler of active.handlers.get(event)) await handler(player)
+    if (event === 'playerCommand') await scripts.active.execute(player, text)
+    else for (const handler of scripts.active.handlers.get(event)) await handler(player)
   }
   let host
   try {
     host = await createHost(server => {
       for (const event of [...events, 'playerCommand']) server.on(event, (p, text) => handle(event, p, text))
     }, game)
-    active = await load(host.server)
+    scripts = await runtime({ files, watch, load: () => load(host.server), dispatch, finish: () => store.close() })
   } catch (error) {
     store.close()
     throw error
   }
-  function dispatch(input, account) {
-    return enqueue(async () => {
-      if (account !== undefined) accountKey(account)
-      const ctx = { active: true, account }
-      try {
-        const commands = await context.run(ctx, () => host.dispatch(input))
-        store.finish(true)
-        return commands
-      } catch (error) {
-        store.finish(false)
-        throw error
-      } finally {
-        ctx.active = false
-        if (input?.event === 'playerDisconnect' && !host.server.player(input.player?.id)) {
-          accounts.delete(input.player?.id)
-          store.leave(input.player?.id)
-        }
+  async function dispatch(input, account) {
+    if (account !== undefined) accountKey(account)
+    const ctx = { active: true, account }
+    try {
+      const commands = await context.run(ctx, () => host.dispatch(input))
+      store.finish(true)
+      return commands
+    } catch (error) {
+      store.finish(false)
+      throw error
+    } finally {
+      ctx.active = false
+      if (input?.event === 'playerDisconnect' && !host.server.player(input.player?.id)) {
+        accounts.delete(input.player?.id)
+        store.leave(input.player?.id)
       }
-    })
-  }
-  const reload = () => enqueue(async () => { active = await load(host.server) })
-  const changed = () => reload().catch(error => console.error('Resource reload failed:', error.message))
-  if (watch) for (const file of files) watchFile(file, { interval: 250, persistent: false }, changed)
-  return Object.freeze({
-    server: host.server, dispatch, reload,
-    command(id, text) { return dispatch({ v: 1, game, event: 'playerCommand', player: { id }, text }) },
-    close() {
-      if (!closed) {
-        closed = true
-        if (watch) for (const file of files) unwatchFile(file, changed)
-        pending = pending.then(() => store.close())
-      }
-      return pending
     }
+  }
+  return Object.freeze({
+    server: host.server, dispatch: scripts.dispatch, reload: scripts.reload, close: scripts.close,
+    command(id, text) { return scripts.dispatch({ v: 1, game, event: 'playerCommand', player: { id }, text }) }
   })
 }
