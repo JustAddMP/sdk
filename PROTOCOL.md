@@ -9,11 +9,12 @@ Use UTF-8 JSON records separated by LF. The input reader also accepts CRLF, blan
 ```jsonl
 {"v":1,"event":"playerConnect","game":"test","player":{"id":1,"name":"Adam","health":75}}
 {"v":1,"event":"playerUpdate","game":"test","player":{"id":1,"health":100}}
+{"v":1,"event":"playerCommand","game":"test","player":{"id":1},"text":"/help"}
 {"v":1,"event":"playerDeath","game":"test","player":{"id":1}}
 {"v":1,"event":"playerDisconnect","game":"test","player":{"id":1}}
 ```
 
-A connection requires a previously unused ID, name and health. Later events require an active ID and inherit omitted fields. Death sets the event snapshot's health to zero. Disconnect releases the ID. After reconnect, the old connection's player references stay invalid. Setup runs once. Dispatch is serial. A failed handler discards that batch's commands and leaves the roster at its last observed server state.
+A connection requires a previously unused ID, name and health. Later events require an active ID and inherit omitted fields. A player command delivers text to its handler using the existing player snapshot. Death sets the event snapshot's health to zero. Disconnect releases the ID. After reconnect, the old connection's player references stay invalid. Setup runs once. Dispatch is serial. A failed handler discards that batch's commands and leaves the roster at its last observed server state.
 
 ## Server wrapper
 

@@ -18,6 +18,59 @@ export default function welcome(server) {
 
 The authority owns player health and accepts or rejects commands. A plugin sees a read-only snapshot of each player. Commands take effect when the server processes them. A game adapter must implement the corresponding engine actions.
 
+## Gamemode resources
+
+Use Node.js 22.13 or later for built-in SQLite. The [server setup guide](https://github.com/JustAddMP/server#host-a-persistent-gamemode) covers account registration, admin access and native UDP hosting. From this checkout, start a local TCP room against a built sibling server.
+
+```powershell
+node ../server/server.mjs --game mafia-de --port 42000 --sdk ./src/index.mjs --resource ./examples/roleplay.mjs --database profiles.sqlite --watch
+```
+
+In another terminal, use a Node ES module to connect. Pass an optional private 64-digit hexadecimal account token in `connect` to resume a saved profile. Anonymous players receive a temporary profile per connection. A player name never establishes identity.
+
+```js
+import { connect } from '@justaddmp/sdk/client'
+
+const client = await connect({ game: 'mafia-de', port: 42000, name: 'Pilot' })
+client.on('message', message => console.log(message))
+client.command('/help')
+client.command('/buy bandage')
+client.command('/inventory')
+```
+
+The [roleplay resource](examples/roleplay.mjs) gives each new profile a starter balance and bandages. It includes a shop, a medic role and inventory checks before equipping a weapon. The [freeroam resource](examples/freeroam.mjs) adds automatic respawns, a player list, outfit changes and a saved announcement. Each file exports a setup function. Pass multiple `--resource` arguments to combine them.
+
+```js
+// repairs.mjs
+export default function repairs(server) {
+  server.allow('mechanic', 'shop.parts')
+  server.command('parts', player => {
+    const profile = server.profile(player.id)
+    if (!profile.debit(5)) return player.sendMessage('Insufficient funds')
+    profile.give('spare_part')
+    player.sendMessage('Bought one spare part')
+  }, 'shop.parts')
+}
+```
+
+An operator can give player 2 access with `/role 2 mechanic`. Every resource host provides `/help`, `/balance`, `/inventory` and `/pay ID AMOUNT`. Operators also have `/heal ID`, `/role ID ROLE` and `/grant ID ITEM COUNT`. Admins come from the server's verified account list. Resources cannot grant the reserved `admin` permission through roles. Payments between guest and persistent profiles are blocked.
+
+| Resource API | Behaviour |
+| --- | --- |
+| `server.command(name, handler, permission?)` | Register a lowercase name without the slash. The handler receives the player and an array of whitespace-separated arguments. |
+| `server.allow(role, permission)`, `server.allowed(id, permission)` | Define role permissions during setup and check them in a handler. |
+| `server.profile(id)` | Access a connected player's balance, inventory, role and persistence flag during a handler. |
+| `profile.credit(n)`, `profile.debit(n)` | Add or spend positive whole units. Debit returns false for insufficient funds. |
+| `profile.give(item, n)`, `profile.take(item, n)` | Add or remove positive item counts. The count defaults to one. Take returns false for insufficient stock. |
+| `profile.get(key)`, `profile.set(key, value)` | Save a string, number or boolean. Set null to delete. |
+| `server.world.get(key)`, `server.world.set(key, value)` | Store game-wide settings such as weather, time or a notice. Scripts must apply them to the game. |
+
+Storage is scoped by database path and game ID. Use one file per independent world. Within each event, profile and world mutations commit together. Throwing rolls back changes and discards queued commands. Game commands run after commit, so a game adapter rejecting an action cannot undo an earlier database purchase. Keep handlers short and avoid external waits during a transaction.
+
+To embed the resource host, call `await createPlatform({ game, resources, database, admins, watch })` from `@justaddmp/sdk`. Dispatch a connection with `await host.dispatch(event, verifiedAccountId)` only after server-side authentication. Omit the second argument for guests. Forward other events with `host.dispatch(event)` and commands with `host.command(id, '/balance')`. Apply the returned command arrays in order. Use `await host.reload()` for an explicit reload and `await host.close()` on shutdown.
+
+Automatic reload watches the entry files and swaps registrations between events. A failed setup keeps the previous generation active. Existing players stay connected and their connect handlers do not run again. Imported dependencies use Node's module cache. Restart to refresh shared dependencies or release cached module generations after extensive development. Avoid top-level timers and other unmanaged side effects in resources.
+
 ## Try it without a game
 
 From the root of this checkout in PowerShell, send one connection event to the standalone plugin host.
