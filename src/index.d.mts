@@ -109,5 +109,6 @@ export function createPlatform(options: {
   resources?: string[]
   database?: string
   admins?: string[]
+  grants?: { account: string; permission: string }[]
   watch?: boolean
 }): Promise<Platform>

@@ -53,7 +53,19 @@ export default function repairs(server) {
 }
 ```
 
-An operator can give player 2 access with `/role 2 mechanic`. Every resource host provides `/help`, `/balance`, `/inventory` and `/pay ID AMOUNT`. Operators also have `/heal ID`, `/role ID ROLE` and `/grant ID ITEM COUNT`. Admins come from the server's verified account list. Resources cannot grant the reserved `admin` permission through roles. Payments between guest and persistent profiles are blocked.
+Run `/whoami` to see your slot, role and account mode. `/help` lists commands available to you. All resource hosts also provide `/balance`, `/inventory` and `/pay ID AMOUNT`. The roleplay resource adds `/give ID bandage COUNT`. Guests can trade with guests and verified players with other verified players. Money and item transfers share the event transaction.
+
+| Command | Access |
+| --- | --- |
+| `/role ID ROLE` | Admin. Assign a registered role, or use `player` to reset it. |
+| `/grant ID ITEM COUNT` and `/revoke ID ITEM COUNT` | Admin. The count defaults to one. |
+| `/inspect ID` | `players.inspect` for role, health, balance and account mode |
+| `/heal ID` | `players.heal` |
+| `/notice TEXT` and `/notice --clear` | Freeroam, `world.notice`. New arrivals see the saved notice. |
+| `/where` | Freeroam, after a position update |
+| `/treat ID` | Roleplay, `medical.treat`. Use `/role 2 medic` to appoint player 2. |
+
+Admins are verified accounts with all permissions. For narrower access, pass `grants: [{ account: 'helper', permission: 'players.inspect' }]` to `createPlatform`. The account ID is supplied separately by the trusted host, never inferred from a name or player metadata. Only the admin list grants the reserved `admin` permission. Resources can use `server.allow(role, permission)` to grant ordinary permissions through profile roles.
 
 | Resource API | Behaviour |
 | --- | --- |
@@ -68,6 +80,12 @@ An operator can give player 2 access with `/role 2 mechanic`. Every resource hos
 Storage is scoped by database path and game ID. Use one file per independent world. Within each event, profile and world mutations commit together. Throwing rolls back changes and discards queued commands. Game commands run after commit, so a game adapter rejecting an action cannot undo an earlier database purchase. Keep handlers short and avoid external waits during a transaction.
 
 To embed the resource host, call `await createPlatform({ game, resources, database, admins, watch })` from `@justaddmp/sdk`. Dispatch a connection with `await host.dispatch(event, verifiedAccountId)` only after server-side authentication. Omit the second argument for guests. Forward other events with `host.dispatch(event)` and commands with `host.command(id, '/balance')`. Apply the returned command arrays in order. Use `await host.reload()` for an explicit reload and `await host.close()` on shutdown.
+
+### Reloading scripts
+
+Use `defineResource` for typed resource setup. To run a single plugin without the SQLite profile layer, call `await createPluginHost({ game, plugin: './mode.mjs', watch: true })`. It accepts the same events as `createHost`, including raw `playerCommand` text. For TypeScript, use the `FilePlugin` type and compile to a JavaScript entry file before loading.
+
+Both file-backed hosts offer `reload()` and `close()`. Register cleanup during setup, for example `server.onDispose(() => subscription.close())`. Cleanup runs in reverse order on replacement, failed setup and shutdown. A failed replacement cleans up only its own registrations. Side effects outside the SDK remain the script author's responsibility.
 
 Automatic reload watches the entry files and swaps registrations between events. A failed setup keeps the previous generation active. Existing players stay connected and their connect handlers do not run again. Imported dependencies use Node's module cache. Restart to refresh shared dependencies or release cached module generations after extensive development. Avoid top-level timers and other unmanaged side effects in resources.
 

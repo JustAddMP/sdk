@@ -168,3 +168,47 @@ test('partial multi-resource reload disposes staged registrations only', async t
   const { readFileSync } = await import('node:fs')
   assert.equal(readFileSync(log, 'utf8'), 'stagedgood')
 })
+
+test('delegated permissions follow verified accounts and never transfer with a reused slot', async t => {
+  const grants = [{ account: 'helper', permission: 'players.inspect' }]
+  const host = await start(t, { grants })
+  await connect(host, 0, 'owner')
+  await connect(host, 1, 'helper')
+  const ask = async (id, text) => (await host.command(id, text))[0].message
+  assert.equal(await ask(1, '/whoami'), 'ID 1 / player / verified')
+  assert.match(await ask(1, '/inspect 0'), /HP 55/)
+  assert.match(await ask(1, '/help'), /\/inspect/)
+  for (const command of ['/heal 0', '/grant 1 hat', '/revoke 0 hat', '/role 1 admin']) {
+    assert.equal(await ask(1, command), 'Permission denied')
+  }
+  for (const command of ['/grant 1 __proto__', '/grant 1 hat 1e1', '/grant 1 hat 2 ignored', '/heal 0x1', '/role 1 admin']) {
+    assert.match(await ask(0, command), /^Usage:/)
+  }
+  await host.command(0, '/grant 1 hat 2')
+  assert.equal(await ask(0, '/revoke 1 hat 3'), 'Insufficient items')
+  assert.equal(await ask(0, '/revoke 1 hat'), 'Item revoked')
+  assert.equal(await ask(1, '/inventory'), 'hat x1')
+  await host.dispatch({ v: 1, game, event: 'playerDisconnect', player: { id: 1 } })
+  await connect(host, 1)
+  assert.equal(await ask(1, '/inspect 0'), 'Permission denied')
+  assert.doesNotMatch(await ask(1, '/help'), /\/inspect/)
+  await assert.rejects(createPlatform({ game, grants: [{ account: 'x', permission: 'admin' }] }), /admin list/)
+})
+
+test('freeroam announcements, location and roleplay trade across reloads', async t => {
+  const host = await start(t, { resources: ['examples/freeroam.mjs', 'examples/roleplay.mjs'] })
+  await connect(host, 0, 'owner')
+  await host.command(0, '/notice City open')
+  await host.reload()
+  assert.ok((await connect(host, 1, 'user')).some(c => c.message === 'City open'))
+  assert.equal((await host.command(1, '/where'))[0].message, 'Waiting for a position update')
+  await host.dispatch({ v: 1, game, event: 'playerUpdate', player: { id: 1, position: [1, 2, 3] } })
+  assert.equal((await host.command(1, '/where'))[0].message, 'Position: 1.0, 2.0, 3.0')
+  assert.equal((await host.command(0, '/notice --clear'))[0].message, 'No notice')
+  assert.ok(!(await connect(host, 2)).some(c => c.message === 'City open'))
+  assert.match((await host.command(2, '/give 0 bandage'))[0].message, /same account mode/)
+  await host.command(1, '/give 0 bandage 2')
+  assert.equal((await host.command(0, '/inventory'))[0].message, 'bandage x4')
+  assert.equal((await host.command(1, '/inventory'))[0].message, 'Inventory empty')
+  assert.equal((await host.command(1, '/give 0 bandage'))[0].message, 'Insufficient items')
+})

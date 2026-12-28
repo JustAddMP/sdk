@@ -7,11 +7,18 @@ import { gameId, messageText } from './protocol.mjs'
 const events = ['playerConnect', 'playerUpdate', 'playerDeath', 'playerDisconnect']
 
 export async function platform(createHost, {
-  game, resources = [], database = ':memory:', admins = [], watch = false
+  game, resources = [], database = ':memory:', admins = [], grants = [], watch = false
 }) {
   gameId(game)
   const files = resources.map(file => resolve(file))
   const administrators = new Set(admins.map(accountKey))
+  const delegated = new Map()
+  for (const { account, permission } of grants) {
+    accountKey(account)
+    if (key(permission) === 'admin') throw new Error('Use the admin list for administrator access')
+    if (!delegated.has(account)) delegated.set(account, new Set())
+    delegated.get(account).add(permission)
+  }
   const accounts = new Map()
   const context = new AsyncLocalStorage()
   const store = openProfiles(database, game)
@@ -29,9 +36,11 @@ export async function platform(createHost, {
     const permissions = new Map()
     let loading = true
     function allowed(id, permission) {
-      if (!permission || administrators.has(accounts.get(id))) return true
+      if (!accounts.has(id)) return false
+      const account = accounts.get(id)
+      if (permission === undefined || administrators.has(account)) return true
       if (permission === 'admin') return false
-      return permissions.get(profile(id).role)?.has(permission) === true
+      return delegated.get(account)?.has(permission) === true || permissions.get(profile(id).role)?.has(permission) === true
     }
     function command(name, handler, permission) {
       if (!loading || typeof handler !== 'function' || commands.has(key(name)) ||
@@ -48,7 +57,7 @@ export async function platform(createHost, {
         handlers.get(event).push(handler)
       },
       allow(role, permission) {
-        if (!loading || permission === 'admin') throw new Error('Invalid permission')
+        if (!loading || permission === 'admin' || role === 'admin') throw new Error('Invalid permission')
         if (!permissions.has(key(role))) permissions.set(role, new Set())
         permissions.get(role).add(key(permission))
       }
@@ -65,6 +74,22 @@ export async function platform(createHost, {
         if (i === names.length - 1) player.sendMessage(line)
       }
     })
+    function targetOf(id) {
+      return /^(0|[1-9][0-9]{0,9})$/.test(id) ? server.player(Number(id)) : undefined
+    }
+    const amountOf = s => /^[1-9][0-9]{0,9}$/.test(s) && Number(s) <= 2147483647 ? Number(s) : 0
+    command('whoami', p => {
+      const user = profile(p.id)
+      p.sendMessage('ID ' + p.id + ' / ' + user.role + (allowed(p.id, 'admin') ? ' / admin' : '') +
+        (user.persistent ? ' / verified' : ' / guest'))
+    })
+    command('inspect', (p, [id, extra]) => {
+      const target = targetOf(id)
+      if (!target || extra) return p.sendMessage('Usage: /inspect ID')
+      const user = profile(target.id)
+      p.sendMessage('ID ' + target.id + ' / ' + user.role + ' / HP ' + target.health +
+        ' / balance ' + user.balance + (user.persistent ? ' / verified' : ' / guest'))
+    }, 'players.inspect')
     command('balance', p => p.sendMessage('Balance: ' + profile(p.id).balance))
     command('inventory', p => {
       const items = Object.entries(profile(p.id).inventory)
@@ -72,10 +97,10 @@ export async function platform(createHost, {
       for (const [name, count] of items.slice(0, 60)) p.sendMessage(name + ' x' + count)
       if (items.length > 60) p.sendMessage('Showing first 60 items')
     })
-    command('pay', (player, [id, amount]) => {
-      const target = server.player(Number(id))
-      const n = Number(amount)
-      if (!target || target.id === player.id || !Number.isInteger(n) || n < 1 || n > 2147483647) {
+    command('pay', (player, [id, amount, extra]) => {
+      const target = targetOf(id)
+      const n = amountOf(amount)
+      if (!target || target.id === player.id || !n || extra) {
         return player.sendMessage('Usage: /pay ID AMOUNT')
       }
       const from = profile(player.id)
@@ -86,25 +111,32 @@ export async function platform(createHost, {
       player.sendMessage('Paid ' + n)
       target.sendMessage('Received ' + n)
     })
-    command('heal', (p, [id]) => {
-      const target = server.player(Number(id))
-      if (!target) return p.sendMessage('Usage: /heal ID')
+    command('heal', (p, [id, extra]) => {
+      const target = targetOf(id)
+      if (!target || extra) return p.sendMessage('Usage: /heal ID')
       target.setHealth(100)
-    }, 'admin')
-    command('role', (p, [id, role]) => {
-      const target = server.player(Number(id))
-      if (!target || !permissions.has(role) && role !== 'player') return p.sendMessage('Usage: /role ID ROLE')
+    }, 'players.heal')
+    command('role', (p, [id, role, extra]) => {
+      const target = targetOf(id)
+      if (!target || extra || !permissions.has(role) && role !== 'player') return p.sendMessage('Usage: /role ID ROLE')
       profile(target.id).setRole(role)
       p.sendMessage('Role updated')
     }, 'admin')
-    command('grant', (p, [id, item, count = '1']) => {
-      const target = server.player(Number(id))
-      if (!target || !item || !Number.isInteger(Number(count)) || Number(count) <= 0 || Number(count) > 2147483647) {
-        return p.sendMessage('Usage: /grant ID ITEM COUNT')
-      }
-      profile(target.id).give(item, Number(count))
-      p.sendMessage('Item granted')
-    }, 'admin')
+    for (const name of ['grant', 'revoke']) {
+      command(name, (p, [id, item, count = '1', extra]) => {
+        const target = targetOf(id)
+        const n = amountOf(count)
+        let valid = true
+        try { key(item) } catch { valid = false }
+        if (!target || !valid || !n || extra) return p.sendMessage('Usage: /' + name + ' ID ITEM COUNT')
+        const user = profile(target.id)
+        if (name === 'revoke') {
+          return p.sendMessage(user.take(item, n) ? 'Item revoked' : 'Insufficient items')
+        }
+        user.give(item, n)
+        p.sendMessage('Item granted')
+      }, 'admin')
+    }
     let dispose
     try { dispose = await setupEntries(files, api) }
     finally { loading = false }
