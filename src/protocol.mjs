@@ -18,13 +18,14 @@ export function gameId(value) {
 }
 
 export const messageText = value => text(value, 256)
+export const playerName = value => text(value, 64)
 
 export function healthValue(value) {
   valid(Number.isInteger(value) && value >= 0 && value <= 100, 'Invalid health')
   return value
 }
 
-function playerId(value) {
+export function playerId(value) {
   valid(Number.isInteger(value) && value >= 0 && value <= 0xffffffff, 'Invalid player ID')
 }
 

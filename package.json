@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/index.d.mts",
       "import": "./src/index.mjs"
+    },
+    "./client": {
+      "types": "./src/client.d.mts",
+      "import": "./src/client.mjs"
     }
   },
   "bin": {

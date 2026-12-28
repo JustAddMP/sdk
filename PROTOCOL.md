@@ -34,6 +34,23 @@ The wrapper's stdin accepts the following command shapes. Plugins can issue the 
 
 The server sends a `done` record after each individual command. The wrapper consumes that marker, dispatches event records to the plugin and forwards server data to stdout. The resulting plugin commands are queued in order and fully drained before the next caller command. On EOF the wrapper closes the child's stdin and waits for it to exit. The server may impose narrower limits and reject unsupported commands. It must emit updates to keep plugin snapshots current.
 
+## Loopback adapter
+
+The `@justaddmp/sdk/client` subpath uses a separate JSONL TCP connection to `127.0.0.1`. It sends a connection request with game and name. A successful reply assigns the player ID. Later commands use the socket's identity. The server reports accepted moves in snapshots and returns an error and a current snapshot on rejection.
+
+```jsonl
+{"v":1,"command":"connect","game":"test","name":"Adam"}
+{"v":1,"accepted":true,"id":1}
+{"v":1,"command":"move","seq":1,"position":[0.1,0,0]}
+{"v":1,"snapshot":true,"game":"test","revision":2,"players":[{"id":1,"name":"Adam","health":100,"entity":0,"seat":0,"seq":1,"position":[0.1,0,0]}]}
+{"v":1,"command":"claim","entity":42,"seat":0}
+{"v":1,"command":"release"}
+{"v":1,"command":"snapshot"}
+{"v":1,"command":"disconnect"}
+```
+
+Movement sequences start at 1 and increase through the unsigned 32-bit range. Positions must have three finite numbers. Seat indices are 0 through 7. Claimed entity IDs are positive safe integers. A snapshot with entity 0 means the player has no seat. A targeted message has `message` and `id` fields. A rejection includes an `error` string. An adapter never sends a completion marker.
+
 ## Limits and errors
 
 - Player IDs are unsigned 32-bit integers. Damage is a positive unsigned 32-bit integer. Health is an integer in the inclusive range 0 to 100.

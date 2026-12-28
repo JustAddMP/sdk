@@ -47,6 +47,27 @@ To check a complete round trip, run the sample against the included test server.
 
 To connect the [standalone server](https://github.com/JustAddMP/server), replace `fixtures/server.mjs` with the path to its built executable and choose a supported game ID. The wrapper launches that executable with `--stdio --game <id>`. It processes plugin replies to completion before reading another caller request.
 
+## Loopback game adapter
+
+Use the separate TCP client to connect a local game adapter to a running standalone server. The player ID comes from the server. The client can submit movement, claim or release a seat and request a snapshot. It has no scripting privileges.
+
+```js
+import { connect } from '@justaddmp/sdk/client'
+
+const client = await connect({ port: 42000, game: 'test', name: 'Adam' })
+client.on('snapshot', state => console.log(state.revision, client.local))
+client.on('rejected', reason => console.warn(reason))
+client.on('fault', error => console.error(error))
+client.snapshot()
+client.move([0.1, 0, 0])
+client.claim(42, 0)
+// Later, after the passenger leaves
+client.release()
+await client.disconnect()
+```
+
+Read `client.position` for the most recent local prediction and `client.local.position` for the server's last accepted position. Both may be undefined before the first snapshot. Movement uses absolute coordinates, so a newer target supersedes older pending targets. The client follows acknowledgements by sequence number, ignores older snapshots and abandons predictions on death or rejection. Every `on` call returns an unsubscribe function. Stop submitting commands on backpressure and resume when `drain` fires.
+
 ## Plugin API
 
 Export a setup function as the default export of an ES module. Each host instance has its own player roster. Use a separate process per server session for isolation of plugin module globals.
